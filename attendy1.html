@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Attendance</title>
+<style>
+:root {
+  --paper: #eef2f6;
+  --card: #ffffff;
+  --ink: #1b2a41;
+  --muted: #5d6b7f;
+  --line: #d3dbe5;
+  --attend: #1f6b4a;
+  --attend-bg: #dcf1e8;
+  --absent: #a8321f;
+  --absent-bg: #fbe3df;
+  --holiday: #2f4f8f;
+  --holiday-bg: #dfe8f7;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #10171f;
+    --card: #18222e;
+    --ink: #e6ecf3;
+    --muted: #9aa8ba;
+    --line: #2b394a;
+    --attend: #6fcf9f;
+    --attend-bg: #173a2b;
+    --absent: #f08b7c;
+    --absent-bg: #472019;
+    --holiday: #8fb0f0;
+    --holiday-bg: #1c2a45;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main { max-width: 420px; margin: 0 auto; padding: 20px 16px 40px; }
+button:focus-visible, input:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+
+/* setup */
+.setup-title { margin: 8px 0 6px; font: 600 26px/1.2 Georgia, "Iowan Old Style", "Times New Roman", serif; }
+.sub { margin: 0 0 20px; color: var(--muted); }
+.days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin: 0 0 20px; }
+.days button {
+  min-height: 52px; padding: 0; border-radius: 10px;
+  border: 1px solid var(--line); background: var(--card); color: var(--muted);
+  font: inherit; font-size: 14px; font-weight: 600; line-height: 1.2; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+}
+.days button small { font-size: 12px; font-weight: 400; }
+.days button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+.field { display: flex; align-items: center; justify-content: space-between; margin: 0 0 12px; font-weight: 600; }
+.stepper { display: flex; align-items: center; gap: 12px; }
+.stepper button {
+  width: 44px; height: 44px; border-radius: 50%;
+  border: 1px solid var(--line); background: var(--card); color: var(--ink);
+  font-size: 22px; cursor: pointer;
+}
+.stepper button:disabled { opacity: .35; cursor: default; }
+.stepper output { min-width: 2ch; text-align: center; font: 600 24px Georgia, "Iowan Old Style", "Times New Roman", serif; }
+.names { list-style: none; margin: 0 0 20px; padding: 0; }
+.names li { display: flex; align-items: center; gap: 12px; padding: 6px 0; }
+.names li.none { display: block; padding: 12px 0; color: var(--muted); }
+.num {
+  flex: none; width: 28px; height: 28px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--line); font-size: 14px; font-weight: 600;
+}
+.names input {
+  flex: 1; min-width: 0; min-height: 44px; padding: 0 12px; border-radius: 10px;
+  border: 1px solid var(--line); background: var(--card); color: var(--ink); font: inherit;
+}
+.primary {
+  display: block; width: 100%; min-height: 48px; border: 0; border-radius: 10px;
+  background: var(--ink); color: var(--paper); font: inherit; font-weight: 600; cursor: pointer;
+}
+.primary:disabled { opacity: .4; cursor: default; }
+.link {
+  display: block; margin: 12px auto 0; min-height: 44px; padding: 0 12px;
+  background: none; border: 0; color: var(--muted); font: inherit;
+  text-decoration: underline; cursor: pointer;
+}
+
+/* attendance */
+.summary { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
+.figure { margin: 0; font: 600 44px/1 Georgia, "Iowan Old Style", "Times New Roman", serif; }
+.detail { margin: 8px 0 14px; color: var(--muted); font-size: 14px; }
+.track { position: relative; height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
+.fill { height: 100%; width: 0; background: var(--attend); transition: width .25s; }
+.fill.low { background: var(--absent); }
+.mark { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--ink); }
+.advice { margin: 12px 0 0; font-size: 15px; font-weight: 600; }
+.advice:empty { display: none; }
+.advice.low { color: var(--absent); }
+.advice.ok { color: var(--attend); }
+
+.daynav { display: flex; align-items: center; justify-content: space-between; margin: 24px 0 4px; }
+.daynav h1 { margin: 0; text-align: center; font: 600 20px/1.2 Georgia, "Iowan Old Style", "Times New Roman", serif; }
+.daynav button {
+  width: 44px; height: 44px; border-radius: 50%;
+  border: 1px solid var(--line); background: var(--card); color: var(--ink);
+  font-size: 22px; cursor: pointer;
+}
+.daynav button:disabled { opacity: .35; cursor: default; }
+.hint { margin: 0 0 8px; text-align: center; color: var(--muted); font-size: 14px; }
+.empty { margin: 16px 0 0; padding: 16px; border: 1px dashed var(--line); border-radius: 10px; color: var(--muted); }
+
+.holiday {
+  display: block; width: 100%; min-height: 44px; margin: 0 0 4px; border-radius: 10px;
+  border: 1px solid var(--line); background: transparent; color: var(--muted);
+  font: inherit; font-weight: 600; cursor: pointer;
+}
+.holiday[aria-pressed="true"] { background: var(--holiday-bg); border-color: var(--holiday); color: var(--holiday); }
+.holiday[aria-pressed="true"]::before { content: "✓ "; }
+
+.classes { list-style: none; margin: 0; padding: 0; }
+.classes.off { opacity: .45; }
+.classes li {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 10px 0; border-bottom: 1px solid var(--line);
+}
+.classes li:last-child { border-bottom: 0; }
+.classes li > span { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.choices { display: flex; gap: 8px; flex: none; }
+.choices button {
+  min-height: 44px; min-width: 88px; padding: 0 14px; border-radius: 10px;
+  border: 1px solid var(--line); background: transparent; color: var(--muted);
+  font: inherit; font-weight: 600; cursor: pointer;
+  transition: background .15s, color .15s, border-color .15s;
+}
+.choices button:disabled { cursor: default; }
+.attend[aria-pressed="true"] { background: var(--attend-bg); border-color: var(--attend); color: var(--attend); }
+.attend[aria-pressed="true"]::before { content: "✓ "; }
+.absent[aria-pressed="true"] { background: var(--absent-bg); border-color: var(--absent); color: var(--absent); }
+.absent[aria-pressed="true"]::before { content: "✕ "; }
+
+.note { margin: 20px 0 0; color: var(--muted); font-size: 13px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<main>
+  <section id="setup" hidden>
+    <h1 class="setup-title">Set up your classes</h1>
+    <p class="sub">Pick a day, then choose how many classes you have on that day and name each one. Leave a day at 0 if it has no classes.</p>
+    <div class="days" id="days" role="group" aria-label="Day of the week"></div>
+    <div class="field">
+      <span id="countLabel">Classes on <span id="dayName">Monday</span></span>
+      <div class="stepper" role="group" aria-labelledby="countLabel">
+        <button type="button" id="less" aria-label="Fewer classes">−</button>
+        <output id="count">7</output>
+        <button type="button" id="more" aria-label="More classes">+</button>
+      </div>
+    </div>
+    <ul class="names" id="names"></ul>
+    <button type="button" class="primary" id="start">Start tracking</button>
+    <button type="button" class="link" id="cancel" hidden>Cancel</button>
+  </section>
+
+  <section id="app" hidden>
+    <section class="summary" aria-live="polite">
+      <p class="figure" id="pct">–</p>
+      <p class="detail" id="detail"></p>
+      <div class="track"><div class="fill" id="fill"></div><div class="mark" id="mark"></div></div>
+      <p class="advice" id="advice"></p>
+    </section>
+
+    <nav class="daynav">
+      <button id="prev" aria-label="Previous day">‹</button>
+      <h1 id="date"></h1>
+      <button id="next" aria-label="Next day">›</button>
+    </nav>
+    <p class="hint" id="hint"></p>
+    <button class="holiday" id="holiday" aria-pressed="false">Holiday</button>
+    <p class="empty" id="empty" hidden></p>
+
+    <ul class="classes" id="classes"></ul>
+
+    <button type="button" class="link" id="edit">Edit classes</button>
+    <p class="note">Preview of the Android app. Days with no classes are skipped automatically; use Holiday for other days off. Tap a button again to clear it. Your marks are saved in this browser only.</p>
+  </section>
+</main>
+
+<script>
+(function () {
+  var TARGET = 75; // required attendance percentage
+  var MAXC = 12;   // most classes allowed in one day
+  var KEY = "attendance-preview";
+  var HKEY = "attendance-preview-holidays";
+  var SKEY = "attendance-preview-setup";      // older single list of class names
+  var TKEY = "attendance-preview-timetable";  // classes for each day of the week
+  var DAY_ORDER = [1, 2, 3, 4, 5, 6, 0];      // Mon to Sun, using JavaScript getDay() numbers
+  var SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  var LONG = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+  function $(id) { return document.getElementById(id); }
+  function load(key, fallback) {
+    try { var v = JSON.parse(localStorage.getItem(key)); return v === null ? fallback : v; } catch (e) { return fallback; }
+  }
+  function store(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {} }
+
+  var records = load(KEY, {});
+  var holidays = load(HKEY, {});
+  var legacy = load(SKEY, null);
+  var timetable = load(TKEY, null);
+  if (!(Array.isArray(timetable) && timetable.length === 7 && timetable.every(Array.isArray))) timetable = null;
+  var draft = [];
+  var cur = 1;        // day being edited in setup
+  var offset = 0;     // 0 = today, -1 = yesterday, ...
+  var builtSig = null;
+
+  var setupEl = $("setup"), appEl = $("app"), daysEl = $("days"), dayName = $("dayName");
+  var count = $("count"), less = $("less"), more = $("more");
+  var namesList = $("names"), start = $("start"), cancel = $("cancel"), edit = $("edit");
+  var el = {
+    date: $("date"), hint: $("hint"), pct: $("pct"), detail: $("detail"), fill: $("fill"),
+    advice: $("advice"), list: $("classes"), prev: $("prev"), next: $("next"),
+    holiday: $("holiday"), empty: $("empty")
+  };
+
+  function pad(n) { return String(n).padStart(2, "0"); }
+  function keyOf(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
+  function dayFor(o) { var d = new Date(); d.setDate(d.getDate() + o); return d; }
+  function weekdayOf(key) { var p = key.split("-"); return new Date(+p[0], +p[1] - 1, +p[2]).getDay(); }
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  function isHoliday(key) { return holidays[key] === true; }
+  function show(which) { setupEl.hidden = which !== "setup"; appEl.hidden = which !== "app"; }
+
+  // After the timetable changes, fit every saved day to that weekday's class count.
+  function normalize() {
+    Object.keys(records).forEach(function (k) {
+      var n = timetable[weekdayOf(k)].length;
+      var r = String(records[k]);
+      while (r.length < n) r += "-";
+      r = r.slice(0, n);
+      if (!n || /^-+$/.test(r)) delete records[k]; else records[k] = r;
+    });
+    store(KEY, records);
+  }
+
+  /* ---------- setup screen ---------- */
+  daysEl.innerHTML = DAY_ORDER.map(function (d) {
+    return '<button type="button" data-d="' + d + '" aria-pressed="false">' + SHORT[d] + '<small></small></button>';
+  }).join("");
+
+  function renderEditor() {
+    var list = draft[cur], html = "";
+    for (var i = 0; i < list.length; i++) {
+      html += '<li><span class="num">' + (i + 1) + '</span>' +
+        '<input type="text" maxlength="24" data-i="' + i + '" value="' + esc(list[i]) + '"' +
+        ' placeholder="Class ' + (i + 1) + '" aria-label="Name of class ' + (i + 1) + ' on ' + LONG[cur] + '"></li>';
+    }
+    if (!list.length) html = '<li class="none">No classes on this day.</li>';
+    namesList.innerHTML = html;
+    dayName.textContent = LONG[cur];
+    count.textContent = list.length;
+    less.disabled = list.length <= 0;
+    more.disabled = list.length >= MAXC;
+    daysEl.querySelectorAll("button").forEach(function (b) {
+      var d = +b.dataset.d;
+      b.setAttribute("aria-pressed", String(d === cur));
+      b.querySelector("small").textContent = draft[d].length;
+    });
+    start.disabled = draft.every(function (a) { return !a.length; });
+  }
+
+  function showSetup() {
+    if (timetable) {
+      draft = timetable.map(function (a) { return a.slice(); });
+    } else {
+      var base = Array.isArray(legacy) && legacy.length ? legacy : new Array(7).fill("");
+      draft = [0, 1, 2, 3, 4, 5, 6].map(function (d) { return d === 0 ? [] : base.slice(); });
+    }
+    cur = timetable ? new Date().getDay() : 1;
+    renderEditor();
+    start.textContent = timetable ? "Save changes" : "Start tracking";
+    cancel.hidden = !timetable;
+    show("setup");
+    var first = namesList.querySelector("input");
+    if (first) first.focus();
+  }
+
+  daysEl.addEventListener("click", function (e) {
+    var b = e.target.closest("button");
+    if (!b) return;
+    cur = +b.dataset.d;
+    renderEditor();
+  });
+  more.addEventListener("click", function () { if (draft[cur].length < MAXC) { draft[cur].push(""); renderEditor(); } });
+  less.addEventListener("click", function () { if (draft[cur].length > 0) { draft[cur].pop(); renderEditor(); } });
+  namesList.addEventListener("input", function (e) { draft[cur][+e.target.dataset.i] = e.target.value; });
+  namesList.addEventListener("keydown", function (e) { if (e.key === "Enter") start.click(); });
+
+  start.addEventListener("click", function () {
+    timetable = draft.map(function (day) {
+      return day.map(function (v, i) { return v.trim() || "Class " + (i + 1); });
+    });
+    store(TKEY, timetable);
+    normalize();
+    openApp();
+  });
+  cancel.addEventListener("click", openApp);
+  edit.addEventListener("click", showSetup);
+
+  /* ---------- attendance screen ---------- */
+  function buildRows(classes) {
+    var rows = "";
+    for (var i = 0; i < classes.length; i++) {
+      var n = esc(classes[i]);
+      rows += '<li><span>' + n + '</span><div class="choices">' +
+        '<button class="attend" data-i="' + i + '" data-v="P" aria-pressed="false" aria-label="Attend ' + n + '">Attend</button>' +
+        '<button class="absent" data-i="' + i + '" data-v="A" aria-pressed="false" aria-label="Absent ' + n + '">Absent</button>' +
+        '</div></li>';
+    }
+    el.list.innerHTML = rows;
+  }
+
+  function openApp() { builtSig = null; render(); show("app"); }
+
+  function render() {
+    var d = dayFor(offset);
+    var key = keyOf(d);
+    var classes = timetable[d.getDay()];
+    var hasClasses = classes.length > 0;
+    var off = hasClasses && isHoliday(key);
+    var row = records[key] || "-".repeat(classes.length);
+
+    el.date.textContent = d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+    var when = offset === 0 ? "Today" : offset === -1 ? "Yesterday" : Math.abs(offset) + " days ago";
+    el.hint.textContent = off ? when + ", holiday (not counted)" : when;
+    el.next.disabled = offset >= 0;
+
+    el.holiday.hidden = !hasClasses;
+    el.holiday.setAttribute("aria-pressed", String(off));
+    el.empty.hidden = hasClasses;
+    el.empty.textContent = "No classes scheduled on " + LONG[d.getDay()] + ". Nothing is counted for this day.";
+    el.list.hidden = !hasClasses;
+    el.list.classList.toggle("off", off);
+
+    var sig = JSON.stringify(classes);
+    if (sig !== builtSig) { buildRows(classes); builtSig = sig; }
+
+    var attended = 0, absent = 0;
+    Object.keys(records).forEach(function (k) {
+      if (isHoliday(k)) return;
+      records[k].split("").forEach(function (c) {
+        if (c === "P") attended++;
+        else if (c === "A") absent++;
+      });
+    });
+    var total = attended + absent;
+    var pct = total ? attended * 100 / total : 0;
+
+    el.pct.textContent = total ? pct.toFixed(1) + "%" : "–";
+    el.fill.style.width = pct + "%";
+    var below = 100 * attended < TARGET * total;
+    el.fill.classList.toggle("low", total > 0 && below);
+    var msg = "";
+    if (total) {
+      if (below) {
+        var need = Math.ceil((TARGET * total - 100 * attended) / (100 - TARGET));
+        msg = "Attend the next " + need + (need === 1 ? " class" : " classes") + " in a row to reach " + TARGET + "%.";
+      } else {
+        var spare = Math.floor((100 * attended - TARGET * total) / TARGET);
+        msg = spare > 0
+          ? "You can skip " + spare + (spare === 1 ? " class" : " classes") + " and stay at " + TARGET + "% or above."
+          : "You are right at " + TARGET + "%, so you can’t skip any class.";
+      }
+    }
+    el.advice.textContent = msg;
+    el.advice.className = "advice" + (total ? (below ? " low" : " ok") : "");
+    el.detail.textContent = total
+      ? "Attended " + attended + " of " + total + " marked classes"
+      : "Mark your classes below to see your percentage.";
+
+    el.list.querySelectorAll("button").forEach(function (b) {
+      b.setAttribute("aria-pressed", String(row.charAt(+b.dataset.i) === b.dataset.v));
+      b.disabled = off;
+    });
+  }
+
+  el.list.addEventListener("click", function (e) {
+    var b = e.target.closest("button");
+    if (!b) return;
+    var d = dayFor(offset);
+    var key = keyOf(d);
+    var chars = (records[key] || "-".repeat(timetable[d.getDay()].length)).split("");
+    var i = +b.dataset.i;
+    chars[i] = chars[i] === b.dataset.v ? "-" : b.dataset.v;
+    var updated = chars.join("");
+    if (/^-+$/.test(updated)) delete records[key]; else records[key] = updated;
+    store(KEY, records);
+    render();
+  });
+
+  el.holiday.addEventListener("click", function () {
+    var key = keyOf(dayFor(offset));
+    holidays[key] = !isHoliday(key);
+    store(HKEY, holidays);
+    render();
+  });
+
+  el.prev.addEventListener("click", function () { offset--; render(); });
+  el.next.addEventListener("click", function () { if (offset < 0) { offset++; render(); } });
+
+  $("mark").style.left = TARGET + "%";
+  if (timetable) openApp(); else showSetup();
+})();
+</script>
+</body>
+</html>
